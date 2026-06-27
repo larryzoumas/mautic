@@ -55,7 +55,7 @@ class CheckStep implements StepInterface
         Configurator $configurator,
         private string $projectDir,
         RequestStack $requestStack,
-        private OpenSSLCipher $openSSLCipher
+        private OpenSSLCipher $openSSLCipher,
     ) {
         $request = $requestStack->getCurrentRequest();
 
@@ -94,7 +94,7 @@ class CheckStep implements StepInterface
 
         foreach (\DateTimeZone::listAbbreviations() as $abbreviations) {
             foreach ($abbreviations as $abbreviation) {
-                $timezones[$abbreviation['timezone_id']] = true;
+                $timezones[$abbreviation['timezone_id'] ?? ''] = true;
             }
         }
 

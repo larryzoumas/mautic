@@ -7,14 +7,6 @@ return [
                 'path'       => '/ajax',
                 'controller' => 'Mautic\CoreBundle\Controller\AjaxController::delegateAjaxAction',
             ],
-            'mautic_core_update' => [
-                'path'       => '/update',
-                'controller' => 'Mautic\CoreBundle\Controller\UpdateController::indexAction',
-            ],
-            'mautic_core_update_schema' => [
-                'path'       => '/update/schema',
-                'controller' => 'Mautic\CoreBundle\Controller\UpdateController::schemaAction',
-            ],
             'mautic_core_form_action' => [
                 'path'       => '/action/{objectAction}/{objectModel}/{objectId}',
                 'controller' => 'Mautic\CoreBundle\Controller\FormController::executeAction',
@@ -158,7 +150,6 @@ return [
             'mautic.core.service.flashbag' => [
                 'class'     => Mautic\CoreBundle\Service\FlashBag::class,
                 'arguments' => [
-                    '@session',
                     'translator',
                     'request_stack',
                     'mautic.core.model.notification',
@@ -314,6 +305,7 @@ return [
                     'request_stack',
                     'doctrine.orm.entity_manager',
                     'mautic.helper.core_parameters',
+                    'mautic.lead.factory.device_detector_factory',
                     'mautic.ip_lookup',
                 ],
             ],
@@ -495,7 +487,7 @@ return [
             'mautic.page.helper.factory' => [
                 'class'     => Mautic\CoreBundle\Factory\PageHelperFactory::class,
                 'arguments' => [
-                    'session',
+                    'request_stack',
                     'mautic.helper.core_parameters',
                 ],
             ],
@@ -507,11 +499,6 @@ return [
                 ],
                 'tag'       => 'translation.loader',
                 'alias'     => 'mautic',
-            ],
-            'mautic.tblprefix_subscriber' => [
-                'class'     => Mautic\CoreBundle\EventListener\DoctrineEventsSubscriber::class,
-                'tag'       => 'doctrine.event_subscriber',
-                'arguments' => '%mautic.db_table_prefix%',
             ],
             'mautic.database.version.provider' => [
                 'class'     => Mautic\CoreBundle\Doctrine\Provider\VersionProvider::class,
@@ -544,7 +531,7 @@ return [
                 'tagArguments' => [
                     'event'    => 'kernel.exception',
                     'method'   => 'onKernelException',
-                    'priority' => 255,
+                    'priority' => 253,
                 ],
             ],
             // Helpers
@@ -589,7 +576,7 @@ return [
                 'class'     => Mautic\CoreBundle\Helper\CacheHelper::class,
                 'arguments' => [
                     '%kernel.cache_dir%',
-                    'session',
+                    'request_stack',
                     'mautic.helper.paths',
                     'kernel',
                 ],
@@ -620,14 +607,6 @@ return [
             ],
             'mautic.helper.url' => [
                 'class'     => Mautic\CoreBundle\Helper\UrlHelper::class,
-            ],
-            'mautic.helper.export' => [
-                'class'     => Mautic\CoreBundle\Helper\ExportHelper::class,
-                'arguments' => [
-                    'translator',
-                    'mautic.helper.core_parameters',
-                    'mautic.helper.file_path_resolver',
-                ],
             ],
             'mautic.helper.composer' => [
                 'class'     => Mautic\CoreBundle\Helper\ComposerHelper::class,
@@ -771,7 +750,7 @@ return [
                 'arguments' => [
                     'translator',
                     'mautic.helper.paths',
-                    'session',
+                    'request_stack',
                     'mautic.helper.app_version',
                 ],
                 'tag' => 'mautic.update_step',
@@ -905,6 +884,9 @@ return [
         'tmp_path'                        => '%kernel.project_dir%/var/tmp',
         'theme'                           => 'blank',
         'theme_import_allowed_extensions' => ['json', 'twig', 'css', 'js', 'htm', 'html', 'txt', 'jpg', 'jpeg', 'png', 'gif'],
+        'brand_name'                      => 'Your Brand (configurable)',
+        'primary_brand_color'             => '000000',
+        'rounded_corners'                 => '0',
         'db_driver'                       => 'pdo_mysql',
         'db_host'                         => '127.0.0.1',
         'db_port'                         => 3306,
@@ -918,8 +900,10 @@ return [
         'dev_hosts'                       => [],
         'trusted_hosts'                   => [],
         'trusted_proxies'                 => [],
+        'validate_remote_domains'         => false, // whether to validate remote domains in remote URLs
+        'allowed_remote_domains'          => [],
         'rememberme_key'                  => '%mautic.secret_key%',
-        'rememberme_lifetime'             => 31_536_000, // 365 days in seconds
+        'rememberme_lifetime'             => 7_776_000, // 90 days in seconds
         'rememberme_path'                 => '/',
         'rememberme_domain'               => '',
         'default_pagelimit'               => 30,
@@ -1350,6 +1334,9 @@ return [
         'debug'                               => false,
         'anonymize_ip_address_in_background'  => false,
         'rss_notification_url'                => '',
+        'motd_url'                            => 'https://mautic.github.io/motd/motd.json',
+        'motd_cache_path'                     => '%mautic.cache_path%/motd.json',
+        'motd_cache_ttl'                      => 3600,
         'translations_list_url'               => 'https://language-packs.mautic.com/manifest.json',
         'translations_fetch_url'              => 'https://language-packs.mautic.com/',
         'stats_update_url'                    => 'https://updates.mautic.org/stats/send', // set to empty in config file to disable
@@ -1442,7 +1429,6 @@ return [
             ],
         ],
         'composer_updates'                                        => false,
-        'load_froala_assets'                                      => false, // As we cannot remove the legacy builder in M5 we require users to enable Froala assets and agree with its security vulnerabilities.
         'redis_primary_only'                                      => false,
         Mautic\CoreBundle\Shortener\Shortener::SHORTENER_SERVICE  => null,
         'gdpr_user_purge_threshold'                               => 1095, // Minimum no. of days a user has to be inactive to get picked up by `mautic:maintenance:cleanup --gdpr`

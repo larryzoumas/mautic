@@ -11,11 +11,12 @@
     - limit
 #}
 {% extends '@MauticCore/Default/content.html.twig' %}
+{% block mauticContent %}company{% endblock %}
 
 
 {% block headerTitle %}{{ company.name }}{% endblock %}
 
-{% block indexButton %}
+{% block preHeader %}
 {{- include('@MauticCore/Helper/page_actions.html.twig',
     {
         'item'            : company,
@@ -28,6 +29,7 @@
         'targetLabel'     : 'mautic.lead.lead.companies'|trans
     }
 ) -}}
+{{ include('@MauticProject/Modules/projects.html.twig', {'item': company}) }}
 {% endblock %}
 
 {% block actions %}
@@ -136,7 +138,7 @@
             <!-- lead detail collapseable toggler -->
             <div class="hr-expand nm">
                 <span data-toggle="tooltip" title="{{ 'mautic.core.details'|trans }}">
-                    <a href="javascript:void(0)" class="arrow text-muted collapsed" data-toggle="collapse" data-target="#lead-details">
+                    <a href="javascript:void(0)" class="arrow text-secondary collapsed" data-toggle="collapse" data-target="#lead-details">
                        <span class="caret"></span>
                        {{ 'mautic.core.details'|trans }}
                     </a>
@@ -159,11 +161,10 @@
                                 <h3 class="text-white dark-sm"><span class="ri-eye-line"></span></h3>
                             </div>
                         </div>
-                        {{ include('@MauticCore/Helper/chart.html.twig', {
-                            'chartData': engagementData,
-                            'chartType': 'line',
-                            'chartHeight': 250,
-                        }) }}
+                        <div id="company_contact_engagement" data-target-url="{{ path('mautic_company_graph', {'objectId': company.id}) }}">
+                            <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                            <div class="clearfix"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -172,17 +173,9 @@
         <div class="pa-md enage">
             <div class="row">
                 <div class="col-sm-12">
-                    <div id="contacts-table">
-                        {{ include('@MauticLead/Company/list_rows_contacts.html.twig', {
-                                'contacts': items,
-                                'company': company,
-                                'tmpl': 'index',
-                                'permissions': permissions,
-                                'security': security,
-                                'page': page,
-                                'limit': limit,
-                                'totalItems': totalItems,
-                        }) }}
+                    <div id="contacts-table" data-target-url="{{ path('mautic_company_contacts_list', {'objectId': company.id}) }}">
+                        <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                        <div class="clearfix"></div>
                     </div>
                 </div>
             </div>
@@ -208,11 +201,11 @@
             <div class="panel-body pt-sm">
                 {% if company.owner %}
                   <h6 class="fw-sb">{{ 'mautic.lead.company.field.owner'|trans }}</h6>
-                  <p class="text-muted">{{ company.owner.name }}</p>
+                  <p class="text-secondary">{{ company.owner.name }}</p>
                 {% endif %}
 
                 <h6 class="fw-sb">{{ 'mautic.lead.field.address'|trans }}</h6>
-                <address class="text-muted">
+                <address class="text-secondary">
                     {% if company.address1 is not empty %}
                         {{ company.address1 }}<br>
                     {% endif %}
@@ -224,11 +217,11 @@
                 </address>
 
                 <h6 class="fw-sb">{{ 'mautic.core.type.email'|trans }}</h6>
-                <p class="text-muted">{{ company.email }}</p>
+                <p class="text-secondary">{{ company.email }}</p>
 
                 {% if company.phone is not empty %}
                   <h6 class="fw-sb">{{ 'mautic.company.phone'|trans }}</h6>
-                  <p class="text-muted">{{ company.phone }}</p>
+                  <p class="text-secondary">{{ company.phone }}</p>
                 {% endif %}
             </div>
         </div>

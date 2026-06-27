@@ -2,6 +2,7 @@
 
 namespace Mautic\CoreBundle\Helper;
 
+use GuzzleHttp\Psr7\Query;
 use Joomla\Filter\InputFilter;
 
 class InputHelper
@@ -148,9 +149,9 @@ class InputHelper
             return $value;
         } elseif (is_string($mask) && method_exists(self::class, $mask)) {
             return self::$mask($value, $urldecode);
-        } else {
-            return self::getFilter()->clean($value, $mask);
         }
+
+        return self::getFilter()->clean($value, $mask);
     }
 
     /**
@@ -294,7 +295,7 @@ class InputHelper
         }
 
         if (!empty($parts['query'])) {
-            parse_str($parts['query'], $query);
+            $query = Query::parse($parts['query']);
 
             // remove specified keys from the query
             foreach ($removeQuery as $q) {
@@ -303,8 +304,9 @@ class InputHelper
                 }
             }
 
-            // http_build_query urlencodes by default
-            $parts['query'] = http_build_query($query);
+            // http_build_query urlencodes to RFC 1738 by default.
+            // We change the encoding_type to RFC3986 so that spaces aren't encoded as +.
+            $parts['query'] = Query::build($query, PHP_QUERY_RFC3986);
         }
 
         return
@@ -480,15 +482,13 @@ class InputHelper
 
     /**
      * Converts UTF8 into Latin.
-     *
-     * @return mixed
      */
-    public static function transliterate($value)
+    public static function transliterate($value): string|false
     {
         $transId = 'Any-Latin; Latin-ASCII';
         if (function_exists('transliterator_transliterate') && $trans = \Transliterator::create($transId)) {
             // Use intl by default
-            return $trans->transliterate($value);
+            return $trans->transliterate((string) $value);
         }
 
         return \URLify::transliterate((string) $value);
@@ -589,5 +589,17 @@ class InputHelper
     private static function filter_string_polyfill(string $string): string
     {
         return preg_replace('/\x00|<[^>]*>?/', '', $string);
+    }
+
+    /**
+     * Strip disallowed HTML tags from a string.
+     *
+     * @param string[] $allowedTags
+     */
+    public static function stripTags(string $input, array $allowedTags = []): string
+    {
+        $allowed = implode('', array_map(fn ($tag) => "<$tag>", $allowedTags));
+
+        return strip_tags($input, $allowed);
     }
 }

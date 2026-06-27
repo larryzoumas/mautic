@@ -4,6 +4,9 @@ namespace Mautic\FormBundle\Controller;
 
 use Mautic\CoreBundle\Controller\FormController as CommonFormController;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Helper\ThemeHelper;
+use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
+use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Model\FieldModel;
@@ -29,9 +32,9 @@ class PublicController extends CommonFormController
         if ('POST' !== $request->getMethod()) {
             return $this->accessDenied();
         }
-        $isAjax        = $request->query->get('ajax', false);
+        $isAjax        = $request->query->get('ajax');
         $form          = null;
-        $post          = $request->request->get('mauticform');
+        $post          = $request->request->all()['mauticform'] ?? [];
         $messengerMode = (!empty($post['messenger']));
         $server        = $request->server->all();
         $return        = $post['return'] ?? false;
@@ -150,10 +153,18 @@ class PublicController extends CommonFormController
                     $data['results'] = $submissionEvent->getResults();
                 }
 
-                if ('redirect' == $postAction) {
-                    $data['redirect'] = $postActionProperty;
-                } elseif (!empty($postActionProperty)) {
-                    $data['successMessage'] = [$postActionProperty];
+                switch ($postAction) {
+                    case 'redirect':
+                        $data['redirect'] = $postActionProperty;
+                        break;
+                    case 'hideform':
+                        $data['hideform'] = true;
+                        // no break
+                    default:
+                        if (!empty($postActionProperty)) {
+                            $data['successMessage'] = [$postActionProperty];
+                        }
+                        break;
                 }
 
                 if (!empty($callbackResponses)) {
@@ -190,54 +201,50 @@ class PublicController extends CommonFormController
             if ($isAjax) {
                 // Post via ajax so return a json response
                 return new JsonResponse($data);
-            } else {
-                $response = json_encode($data);
-
-                return $this->render('@MauticForm/messenger.html.twig', ['response' => $response]);
             }
-        } else {
-            if (!empty($error)) {
-                if ($return) {
-                    $hash = (null !== $form) ? '#'.strtolower($form->getAlias()) : '';
+            $response = json_encode($data);
 
-                    return $this->redirect($return.$query.'mauticError='.rawurlencode($error).$hash);
-                } else {
-                    $msg     = $error;
-                    $msgType = 'error';
-                }
-            } elseif ('redirect' == $postAction) {
-                return $this->redirect($postActionProperty);
-            } elseif ('return' == $postAction) {
-                if (!empty($return)) {
-                    if (!empty($postActionProperty)) {
-                        $return .= $query.'mauticMessage='.rawurlencode($postActionProperty);
-                    }
-
-                    return $this->redirect($return);
-                } else {
-                    $msg = $this->translator->trans('mautic.form.submission.thankyou');
-                }
-            } else {
-                $msg = $postActionProperty;
-            }
-
-            $session = $request->getSession();
-            $session->set(
-                'mautic.emailbundle.message',
-                [
-                    'message' => $msg,
-                    'type'    => (empty($msgType)) ? 'notice' : $msgType,
-                ]
-            );
-
-            return $this->redirectToRoute('mautic_form_postmessage');
+            return $this->render('@MauticForm/messenger.html.twig', ['response' => $response]);
         }
+        if (!empty($error)) {
+            if ($return) {
+                $hash = (null !== $form) ? '#'.strtolower($form->getAlias()) : '';
+
+                return $this->redirect($return.$query.'mauticError='.rawurlencode($error).$hash);
+            }
+            $msg     = $error;
+            $msgType = 'error';
+        } elseif ('redirect' == $postAction) {
+            return $this->redirect($postActionProperty);
+        } elseif ('return' == $postAction) {
+            if (!empty($return)) {
+                if (!empty($postActionProperty)) {
+                    $return .= $query.'mauticMessage='.rawurlencode($postActionProperty);
+                }
+
+                return $this->redirect($return);
+            }
+            $msg = $this->translator->trans('mautic.form.submission.thankyou');
+        } else {
+            $msg = $postActionProperty;
+        }
+
+        $session = $request->getSession();
+        $session->set(
+            'mautic.emailbundle.message',
+            [
+                'message' => $msg,
+                'type'    => (empty($msgType)) ? 'notice' : $msgType,
+            ]
+        );
+
+        return $this->redirectToRoute('mautic_form_postmessage');
     }
 
     /**
      * Displays a message.
      */
-    public function messageAction(Request $request): Response
+    public function messageAction(Request $request, AnalyticsHelper $analyticsHelper, AssetsHelper $assetsHelper, ThemeHelper $themeHelper): Response
     {
         $session = $request->getSession();
         $message = $session->get('mautic.emailbundle.message', []);
@@ -245,15 +252,15 @@ class PublicController extends CommonFormController
         $msg     = (!empty($message['message'])) ? $message['message'] : '';
         $msgType = (!empty($message['type'])) ? $message['type'] : 'notice';
 
-        $analytics = $this->factory->getHelper('twig.analytics')->getCode();
+        $analytics = $analyticsHelper->getCode();
 
         if (!empty($analytics)) {
-            $this->factory->getHelper('template.assets')->addCustomDeclaration($analytics);
+            $assetsHelper->addCustomDeclaration($analytics);
         }
 
-        $logicalName = $this->factory->getHelper('theme')->checkForTwigTemplate('@themes/'.$this->coreParametersHelper->get('theme').'/html/message.html.twig');
+        $logicalName = $themeHelper->checkForTwigTemplate('@themes/'.$this->coreParametersHelper->get('theme').'/html/message.html.twig');
 
-        return new Response($this->factory->getHelper('theme')->renderThemeTemplate($logicalName, [
+        return new Response($themeHelper->renderThemeTemplate($logicalName, [
             'message'  => $msg,
             'type'     => $msgType,
             'template' => $this->coreParametersHelper->get('theme'),
@@ -263,14 +270,12 @@ class PublicController extends CommonFormController
     /**
      * Gives a preview of the form.
      *
-     * @param int $id
-     *
      * @return Response
      *
      * @throws \Exception
      * @throws \Mautic\CoreBundle\Exception\FileNotFoundException
      */
-    public function previewAction(Request $request, $id = 0)
+    public function previewAction(Request $request, AnalyticsHelper $analyticsHelper, AssetsHelper $assetsHelper, ThemeHelper $themeHelper, int $id = 0)
     {
         $model = $this->getModel('form.form');
         \assert($model instanceof FormModel);
@@ -282,33 +287,32 @@ class PublicController extends CommonFormController
 
         if (null === $form || !$form->isPublished()) {
             return $this->notFound();
-        } else {
-            $html = $model->getContent($form);
+        }
+        $html = $model->getContent($form);
 
-            $model->populateValuesWithGetParameters($form, $html);
+        $model->populateValuesWithGetParameters($form, $html);
 
-            $viewParams = [
-                'content'     => $html,
-                'stylesheets' => $customStylesheets,
-                'name'        => $form->getName(),
-                'metaRobots'  => '<meta name="robots" content="index">',
-            ];
+        $viewParams = [
+            'content'     => $html,
+            'stylesheets' => $customStylesheets,
+            'name'        => $form->getName(),
+            'metaRobots'  => '<meta name="robots" content="index">',
+        ];
 
-            if ($form->getNoIndex()) {
-                $viewParams['metaRobots'] = '<meta name="robots" content="noindex">';
-            }
+        if ($form->getNoIndex()) {
+            $viewParams['metaRobots'] = '<meta name="robots" content="noindex">';
+        }
 
-            // Use form specific template or system-wide default theme
-            $template = $form->getTemplate() ?? $this->coreParametersHelper->get('theme');
-            if (!empty($template)) {
-                $theme = $this->factory->getTheme($template);
-                if ($theme->getTheme() != $template) {
-                    $config = $theme->getConfig();
-                    if (in_array('form', $config['features'])) {
-                        $template = $theme->getTheme();
-                    } else {
-                        $template = null;
-                    }
+        // Use form specific template or system-wide default theme
+        $template = $form->getTemplate() ?? $this->coreParametersHelper->get('theme');
+        if (!empty($template)) {
+            $theme = $themeHelper->getTheme($template);
+            if ($theme->getTheme() != $template) {
+                $config = $theme->getConfig();
+                if (in_array('form', $config['features'])) {
+                    $template = $theme->getTheme();
+                } else {
+                    $template = null;
                 }
             }
         }
@@ -316,15 +320,12 @@ class PublicController extends CommonFormController
         $viewParams['template'] = $template;
 
         if (!empty($template)) {
-            $logicalName  = $this->factory->getHelper('theme')->checkForTwigTemplate('@themes/'.$template.'/html/form.html.twig');
-            $assetsHelper = $this->factory->getHelper('template.assets');
-            $analytics    = $this->factory->getHelper('twig.analytics')->getCode();
+            $logicalName  = $themeHelper->checkForTwigTemplate('@themes/'.$template.'/html/form.html.twig');
+            $analytics    = $analyticsHelper->getCode();
 
             foreach ($customStylesheets as $css) {
                 $assetsHelper->addStylesheet($css);
             }
-
-            $this->factory->getHelper('template.slots')->set('pageTitle', $form->getName());
 
             if (!empty($analytics)) {
                 $assetsHelper->addCustomDeclaration($analytics);
@@ -333,7 +334,7 @@ class PublicController extends CommonFormController
                 $assetsHelper->addCustomDeclaration('<meta name="robots" content="noindex">');
             }
 
-            return new Response($this->factory->getHelper('theme')->renderThemeTemplate($logicalName, $viewParams));
+            return new Response($themeHelper->renderThemeTemplate($logicalName, $viewParams));
         }
 
         return $this->render('@MauticForm/form.html.twig', $viewParams);

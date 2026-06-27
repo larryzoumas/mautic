@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -19,14 +20,15 @@ use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Exception\ApiErrorException;
 use Mautic\PluginBundle\Model\IntegrationEntityModel;
 use Mautic\UserBundle\Model\UserModel;
-use Monolog\Logger;
+use MauticPlugin\MauticCrmBundle\Api\SugarcrmApi;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormBuilder;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Routing\Router;
+use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -52,11 +54,10 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         EventDispatcherInterface $eventDispatcher,
         CacheStorageHelper $cacheStorageHelper,
         EntityManager $entityManager,
-        Session $session,
         RequestStack $requestStack,
-        Router $router,
+        RouterInterface $router,
         TranslatorInterface $translator,
-        Logger $logger,
+        LoggerInterface $logger,
         EncryptionHelper $encryptionHelper,
         LeadModel $leadModel,
         CompanyModel $companyModel,
@@ -64,14 +65,14 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         NotificationModel $notificationModel,
         FieldModel $fieldModel,
         IntegrationEntityModel $integrationEntityModel,
+        FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
         protected DoNotContact $doNotContactModel,
-        private UserModel $userModel
+        private UserModel $userModel,
     ) {
         parent::__construct(
             $eventDispatcher,
             $cacheStorageHelper,
             $entityManager,
-            $session,
             $requestStack,
             $router,
             $translator,
@@ -83,7 +84,8 @@ class SugarcrmIntegration extends CrmAbstractIntegration
             $notificationModel,
             $fieldModel,
             $integrationEntityModel,
-            $doNotContactModel
+            $doNotContactModel,
+            $fieldsWithUniqueIdentifier
         );
     }
 
@@ -151,10 +153,7 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         return sprintf('%s/%s', $this->keys['sugarcrm_url'], $apiUrl);
     }
 
-    /**
-     * @return string
-     */
-    public function getAuthLoginUrl()
+    public function getAuthLoginUrl(): string
     {
         return $this->router->generate('mautic_integration_auth_callback', ['integration' => $this->getName()]);
     }
@@ -173,22 +172,21 @@ class SugarcrmIntegration extends CrmAbstractIntegration
             $success = $this->isAuthorized();
             if (!$success) {
                 return $this->authorizationError;
-            } else {
-                return false;
             }
-        } else {
-            $settings = [
-                'grant_type'         => 'password',
-                'ignore_redirecturi' => true,
-            ];
-            $parameters = [
-                'username' => $this->keys['username'],
-                'password' => $this->keys['password'],
-                'platform' => 'base',
-            ];
 
-            return parent::authCallback($settings, $parameters);
+            return false;
         }
+        $settings = [
+            'grant_type'         => 'password',
+            'ignore_redirecturi' => true,
+        ];
+        $parameters = [
+            'username' => $this->keys['username'],
+            'password' => $this->keys['password'],
+            'platform' => 'base',
+        ];
+
+        return parent::authCallback($settings, $parameters);
     }
 
     /**
@@ -384,7 +382,7 @@ class SugarcrmIntegration extends CrmAbstractIntegration
                             $this->cache->set('leadFields'.$cacheSuffix, $sugarFields[$sObject]);
                         }
                     } else {
-                        throw new ApiErrorException($this->authorizationError);
+                        throw new ApiErrorException($this->authorizationError ?? '');
                     }
                 }
             }
@@ -462,7 +460,7 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         $query  = $this->getFetchQuery($params);
         $config = $this->mergeConfigToFeatureSettings([]);
 
-        /** @var SugarApi $apiHelper */
+        /** @var SugarcrmApi $apiHelper */
         $apiHelper = $this->getApiHelper();
 
         $sugarObjects[] = 'Leads';
@@ -599,12 +597,12 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         if ('6' == $this->keys['version']) {
             if (!empty($response['name'])) {
                 return $response['description'];
-            } else {
-                return $this->translator->trans('mautic.integration.error.genericerror', [], 'flashes');
             }
-        } else {
-            return parent::getErrorsFromResponse($response);
+
+            return $this->translator->trans('mautic.integration.error.genericerror', [], 'flashes');
         }
+
+        return parent::getErrorsFromResponse($response);
     }
 
     public function getAuthenticationType(): string
@@ -629,9 +627,9 @@ class SugarcrmIntegration extends CrmAbstractIntegration
             ];
 
             return [$parameters, $headers];
-        } else {
-            return parent::prepareRequest($url, $parameters, $method, $settings, $authType);
         }
+
+        return parent::prepareRequest($url, $parameters, $method, $settings, $authType);
     }
 
     /**
@@ -678,12 +676,11 @@ class SugarcrmIntegration extends CrmAbstractIntegration
             $this->authorizationError = $error;
 
             return empty($error);
-        } else {
-            // SugarCRM 7 uses password grant type so login each time to ensure session is valid
-            $this->authCallback();
-
-            return parent::isAuthorized();
         }
+        // SugarCRM 7 uses password grant type so login each time to ensure session is valid
+        $this->authCallback();
+
+        return parent::isAuthorized();
     }
 
     public function prepareResponseForExtraction($data)
@@ -727,7 +724,7 @@ class SugarcrmIntegration extends CrmAbstractIntegration
             $MODULE_FIELD_NAME = '_module';
         }
 
-        if (isset($data[$RECORDS_LIST_NAME]) and 'Activity' !== $object) {
+        if (isset($RECORDS_LIST_NAME, $data[$RECORDS_LIST_NAME]) && 'Activity' !== $object) {
             // Get assigned user ids
             $assignedUserIds            = [];
             $onwerEmailByAssignedUserId = [];
@@ -798,32 +795,28 @@ class SugarcrmIntegration extends CrmAbstractIntegration
                 }
                 if ('6' == $SUGAR_VERSION) {
                     foreach ($record['name_value_list'] as $item) {
-                        if ('Activity' !== $object) {
-                            if ($this->checkIfSugarCrmMultiSelectString($item['value'])) {
-                                $convertedMultiSelectString         = $this->convertSuiteCrmToMauticMultiSelect($item['value']);
-                                $dataObject[$item['name'].$newName] = $convertedMultiSelectString;
-                            } else {
-                                $dataObject[$item['name'].$newName] = $item['value'];
-                            }
-                            if ('date_entered' == $item['name']) {
-                                $itemDateEntered = new \DateTime($item['value']);
-                            }
-                            if ('date_modified' == $item['name']) {
-                                $itemDateModified = new \DateTime($item['value']);
-                            }
+                        if ($this->checkIfSugarCrmMultiSelectString($item['value'])) {
+                            $convertedMultiSelectString         = $this->convertSuiteCrmToMauticMultiSelect($item['value']);
+                            $dataObject[$item['name'].$newName] = $convertedMultiSelectString;
+                        } else {
+                            $dataObject[$item['name'].$newName] = $item['value'];
+                        }
+                        if ('date_entered' == $item['name']) {
+                            $itemDateEntered = new \DateTime($item['value']);
+                        }
+                        if ('date_modified' == $item['name']) {
+                            $itemDateModified = new \DateTime($item['value']);
                         }
                     }
                 } else {
-                    if ('Activity' !== $object) {
-                        if (isset($record['date_entered']) && '' != $record['date_entered']) {
-                            $itemDateEntered = new \DateTime($record['date_entered']);
-                        }
-                        if (isset($record['date_modified']) && '' != $record['date_modified']) {
-                            $itemDateEntered = new \DateTime($record['date_modified']);
-                        }
-                        foreach ($record as $k => $item) {
-                            $dataObject[$k.$newName] = $item;
-                        }
+                    if (isset($record['date_entered']) && '' != $record['date_entered']) {
+                        $itemDateEntered = new \DateTime($record['date_entered']);
+                    }
+                    if (isset($record['date_modified']) && '' != $record['date_modified']) {
+                        $itemDateEntered = new \DateTime($record['date_modified']);
+                    }
+                    foreach ($record as $k => $item) {
+                        $dataObject[$k.$newName] = $item;
                     }
                 }
                 if ('Leads' == $object && isset($dataObject['email1__Leads']) && null != $dataObject['email1__Leads']
@@ -921,9 +914,9 @@ class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param \Mautic\PluginBundle\Integration\Form|FormBuilder $builder
-     * @param array                                             $data
-     * @param string                                            $formArea
+     * @param Form|FormBuilder $builder
+     * @param array            $data
+     * @param string           $formArea
      */
     public function appendToForm(&$builder, $data, $formArea): void
     {
@@ -1336,7 +1329,7 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         }
     }
 
-    private function fetchDncToMautic(Lead $lead = null, array $data): void
+    private function fetchDncToMautic(?Lead $lead = null, array $data = []): void
     {
         if (is_null($lead)) {
             return;
@@ -1772,9 +1765,9 @@ class SugarcrmIntegration extends CrmAbstractIntegration
         $regex = '/(\^)(?:([A-Za-z0-9\-\_]+))(\^)/';
         if (preg_match($regex, $stringToCheck)) {
             return true;
-        } else {
-            return false;
         }
+
+        return false;
     }
 
     /**

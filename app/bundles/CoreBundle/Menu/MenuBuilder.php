@@ -11,18 +11,12 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 class MenuBuilder
 {
-    /**
-     * @var \Symfony\Component\EventDispatcher\ContainerAwareEventDispatcher
-     */
-    private $dispatcher;
-
     public function __construct(
         private FactoryInterface $factory,
         private MatcherInterface $matcher,
-        EventDispatcherInterface $dispatcher,
-        private MenuHelper $menuHelper
+        private EventDispatcherInterface $dispatcher,
+        private MenuHelper $menuHelper,
     ) {
-        $this->dispatcher = $dispatcher;
     }
 
     /**
@@ -86,6 +80,13 @@ class MenuBuilder
             $this->dispatcher->dispatch($event, CoreEvents::BUILD_MENU);
 
             $menuItems    = $event->getMenuItems();
+
+            //  Clean menu items: remove dropdown menu entry if empty (need to do it after all events are dispatched)
+            foreach ($menuItems['children'] as $key => $item) {
+                if (empty($item['route']) && empty($item['children'])) {
+                    unset($menuItems['children'][$key]);
+                }
+            }
 
             // KNP Menu explicitly requires a menu name since v3
             if (empty($menuItems['name'])) {

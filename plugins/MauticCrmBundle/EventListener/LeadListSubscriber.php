@@ -18,7 +18,7 @@ class LeadListSubscriber implements EventSubscriberInterface
     public function __construct(
         private IntegrationHelper $helper,
         private ListModel $listModel,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -83,8 +83,6 @@ class LeadListSubscriber implements EventSubscriberInterface
 
     /**
      * Add/remove contacts to a segment based on contacts found in Integration Campaigns.
-     *
-     * @param ListChangeEvent $event
      */
     public function onLeadListProcessList(ListPreProcessListEvent $event)
     {

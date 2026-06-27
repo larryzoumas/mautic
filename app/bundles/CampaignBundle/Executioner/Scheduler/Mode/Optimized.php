@@ -17,7 +17,7 @@ class Optimized implements ScheduleModeInterface
     public const AVAILABLE_FOR_EVENTS = ['email.send', 'message.send', 'plugin.leadpush', 'campaign.sendwebhook'];
 
     public function __construct(
-        private PeakInteractionTimer $peakInteractionTimer
+        private PeakInteractionTimer $peakInteractionTimer,
     ) {
     }
 
@@ -30,8 +30,8 @@ class Optimized implements ScheduleModeInterface
     {
         if (self::OPTIMIZED_DAY_AND_TIME === $event->getTriggerWindow()) {
             return $this->peakInteractionTimer->getOptimalTimeAndDay($contact);
-        } else {
-            return $this->peakInteractionTimer->getOptimalTime($contact);
         }
+
+        return $this->peakInteractionTimer->getOptimalTime($contact);
     }
 }

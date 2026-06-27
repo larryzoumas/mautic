@@ -595,17 +595,17 @@ class ZohoIntegration extends CrmAbstractIntegration
                 $url .= '&scope='.urlencode($scope);
             }
 
-            if ($this->session) {
-                $this->session->set($this->getName().'_csrf_token', $state);
+            if ($this->requestStack->getCurrentRequest()->hasSession()) {
+                $this->requestStack->getSession()->set($this->getName().'_csrf_token', $state);
             }
 
             return $url;
-        } else {
-            return $this->router->generate(
-                'mautic_integration_auth_callback',
-                ['integration' => $this->getName()]
-            );
         }
+
+        return $this->router->generate(
+            'mautic_integration_auth_callback',
+            ['integration' => $this->getName()]
+        );
     }
 
     /**
@@ -816,6 +816,7 @@ class ZohoIntegration extends CrmAbstractIntegration
             $integrationEntityRepo->findLeadsToUpdate('Zoho', 'lead', $fields, 0, $params['start'], $params['end'], ['Contacts', 'Leads'])
         );
         $totalToCreate = $integrationEntityRepo->findLeadsToCreate('Zoho', $fields, 0, $params['start'], $params['end']);
+        $totalToCreate = is_array($totalToCreate) ? count($totalToCreate) : (int) $totalToCreate;
         $totalCount    = $totalToCreate + $totalToUpdate;
 
         if (defined('IN_MAUTIC_CONSOLE')) {
@@ -1106,7 +1107,7 @@ class ZohoIntegration extends CrmAbstractIntegration
      *
      * @throws \MauticPlugin\MauticCrmBundle\Api\Zoho\Exception\MatchingKeyNotFoundException
      */
-    private function consumeResponse($response, $zObject, $createIntegrationEntity = false, Mapper $mapper = null): int
+    private function consumeResponse($response, $zObject, $createIntegrationEntity = false, ?Mapper $mapper = null): int
     {
         $rows = $response;
         if (isset($rows['data'][0])) {

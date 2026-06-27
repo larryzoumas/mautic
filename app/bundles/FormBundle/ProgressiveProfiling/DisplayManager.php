@@ -11,15 +11,12 @@ class DisplayManager
 
     public function __construct(
         private Form $form,
-        private array $viewOnlyFields = []
+        private array $viewOnlyFields = [],
     ) {
         $this->displayCounter = new DisplayCounter($form);
     }
 
-    /**
-     * @return bool
-     */
-    public function showForField(Field $field)
+    public function showForField(Field $field): bool
     {
         if (in_array($field->getType(), $this->viewOnlyFields)) {
             return true;
@@ -29,18 +26,17 @@ class DisplayManager
         if ($field->isAlwaysDisplay()) {
             if ($this->form->getProgressiveProfilingLimit() <= $this->displayCounter->getDisplayFields()) {
                 return false;
-            } else {
-                $this->displayCounter->increaseAlreadyAlwaysDisplayed();
-
-                return true;
             }
+            $this->displayCounter->increaseAlreadyAlwaysDisplayed();
+
+            return true;
         }
 
         if ($this->shouldDisplayNotAlwaysDisplayField($field)) {
             return true;
-        } else {
-            return false;
         }
+
+        return false;
     }
 
     private function shouldDisplayNotAlwaysDisplayField(Field $field): bool

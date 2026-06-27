@@ -9,7 +9,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class MaxMindDoNotSellDownloadHelper
 {
     /**
-     * @const REMOTE_DATA
+     * @var string
      */
     public const REMOTE_DATA = 'https://api.maxmind.com/privacy/exclusions';
 
@@ -27,7 +27,7 @@ class MaxMindDoNotSellDownloadHelper
         $auth,
         private LoggerInterface $logger,
         private HttpClientInterface $httpClient,
-        CoreParametersHelper $coreParametersHelper
+        CoreParametersHelper $coreParametersHelper,
     ) {
         $this->auth       = explode(':', (string) $auth, 2);
         $this->listPath   = $coreParametersHelper->get('maxmind_do_not_sell_list_path') ?? '';

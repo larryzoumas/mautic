@@ -30,7 +30,7 @@ class ContactSegmentFilter implements \Stringable
         private FilterDecoratorInterface $filterDecorator,
         private TableSchemaColumnsCache $schemaCache,
         private FilterQueryBuilderInterface $filterQueryBuilder,
-        private array $batchLimiters = []
+        private array $batchLimiters = [],
     ) {
         $this->contactSegmentFilterCrate = $contactSegmentFilterCrate;
     }
@@ -103,9 +103,9 @@ class ContactSegmentFilter implements \Stringable
     {
         if ($this->filterDecorator instanceof ContactDecoratorForeignInterface) {
             return $this->filterDecorator->getForeignContactColumn($this->contactSegmentFilterCrate);
-        } else {
-            return 'lead_id';
         }
+
+        return 'lead_id';
     }
 
     /**

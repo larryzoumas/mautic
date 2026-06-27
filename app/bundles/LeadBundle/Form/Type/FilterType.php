@@ -4,6 +4,7 @@ namespace Mautic\LeadBundle\Form\Type;
 
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Provider\FormAdjustmentsProviderInterface;
+use Mautic\LeadBundle\Segment\OperatorOptions;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -21,7 +22,7 @@ class FilterType extends AbstractType
 {
     public function __construct(
         private FormAdjustmentsProviderInterface $formAdjustmentsProvider,
-        private ListModel $listModel
+        private ListModel $listModel,
     ) {
     }
 
@@ -39,7 +40,7 @@ class FilterType extends AbstractType
                     'mautic.lead.list.form.glue.or'  => 'or',
                 ],
                 'attr' => [
-                    'class'    => 'form-control not-chosen glue-select',
+                    'class'    => 'label label-warm-gray not-chosen glue-select',
                     'onchange' => 'Mautic.updateFilterPositioning(this)',
                 ],
             ]
@@ -48,7 +49,7 @@ class FilterType extends AbstractType
         $formModifier = function (FormEvent $event) use ($fieldChoices): void {
             $data        = (array) $event->getData();
             $form        = $event->getForm();
-            $fieldAlias  = $data['field'] ?? null;
+            $fieldAlias  = $data['field'] ?? '';
             $fieldObject = $data['object'] ?? 'behaviors';
             // Looking for behaviors for BC reasons as some filters were moved from 'lead' to 'behaviors'.
             $field       = $fieldChoices[$fieldObject][$fieldAlias] ?? $fieldChoices['behaviors'][$fieldAlias] ?? null;
@@ -57,6 +58,18 @@ class FilterType extends AbstractType
 
             if ($operators && !$operator) {
                 $operator = array_key_first($operators);
+            }
+
+            // Keep legacy operators available for existing saved segments, but not for new filters.
+            // @see https://github.com/mautic/mautic/pull/16012
+            $legacyOperators  = [OperatorOptions::INCLUDING_ALL, OperatorOptions::EXCLUDING_ALL];
+            $isLegacyOperator = null !== $operator && in_array($operator, $legacyOperators, true);
+
+            if ($isLegacyOperator && !in_array($operator, $operators, true)) {
+                $deprecatedOperatorTypes = $this->listModel->getOperatorsForFieldType([
+                    'include' => $legacyOperators,
+                ]);
+                $operators += array_filter($deprecatedOperatorTypes, static fn ($v) => $v === $operator);
             }
 
             $form->add(
@@ -123,10 +136,7 @@ class FilterType extends AbstractType
         $view->vars['fields'] = $this->listModel->getChoiceFields();
     }
 
-    /**
-     * @return string
-     */
-    public function getBlockPrefix()
+    public function getBlockPrefix(): string
     {
         return 'leadlist_filter';
     }

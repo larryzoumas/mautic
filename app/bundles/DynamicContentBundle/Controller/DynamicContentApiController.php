@@ -32,9 +32,8 @@ class DynamicContentApiController extends CommonController
                 ],
                 $request->query->all()
             );
-        } else {
-            throw new HttpException(Response::HTTP_FORBIDDEN, 'This endpoint is not able to process '.strtoupper($method).' requests.');
         }
+        throw new HttpException(Response::HTTP_FORBIDDEN, 'This endpoint is not able to process '.strtoupper($method).' requests.');
     }
 
     public function getAction(
@@ -42,7 +41,7 @@ class DynamicContentApiController extends CommonController
         DynamicContentHelper $helper,
         DeviceTrackingServiceInterface $deviceTrackingService,
         ContactRequestHelper $contactRequestHelper,
-        $objectAlias
+        $objectAlias,
     ): Response {
         /** @var PageModel $pageModel */
         $pageModel = $this->getModel('page');

@@ -32,7 +32,7 @@ class EmailSubscriber implements EventSubscriberInterface
         private EmailModel $emailModel,
         private TranslatorInterface $translator,
         private EntityManager $entityManager,
-        private EmailDraftModel $emailDraftModel
+        private EmailDraftModel $emailDraftModel,
     ) {
     }
 
@@ -222,11 +222,9 @@ class EmailSubscriber implements EventSubscriberInterface
                 continue;
             }
 
-            $property->setAccessible(true);
             $name                = $property->getName();
             $value               = $property->getValue($liveEmail);
             $editedEmailProperty = $editedEmailReflection->getProperty($name);
-            $editedEmailProperty->setAccessible(true);
             $editedEmailProperty->setValue($editedEmail, $value);
         }
     }

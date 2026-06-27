@@ -12,6 +12,8 @@ use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use MauticPlugin\MauticSocialBundle\Entity\Monitoring;
 use MauticPlugin\MauticSocialBundle\Model\MonitoringModel;
 use Symfony\Component\Form\SubmitButton;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -109,7 +111,7 @@ class MonitoringController extends FormController
     /**
      * Generates new form and processes post data.
      *
-     * @return \Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return RedirectResponse|Response
      */
     public function newAction(Request $request, MonitoringModel $model, IpLookupHelper $ipLookupHelper)
     {
@@ -128,7 +130,7 @@ class MonitoringController extends FormController
 
         // get the network type from the request on submit. helpful for validation error
         // rebuilds structure of the form when it gets updated on submit
-        $monitoring  = $request->request->get('monitoring') ?? [];
+        $monitoring  = $request->request->all()['monitoring'] ?? [];
         $networkType = 'POST' === $method ? ($monitoring['networkType'] ?? '') : '';
 
         // build the form
@@ -229,7 +231,7 @@ class MonitoringController extends FormController
     }
 
     /**
-     * @return \Symfony\Component\HttpFoundation\JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return JsonResponse|RedirectResponse|Response
      */
     public function editAction(Request $request, IpLookupHelper $ipLookupHelper, $objectId, bool $ignorePost = false)
     {
@@ -285,7 +287,7 @@ class MonitoringController extends FormController
         // get the network type from the request on submit. helpful for validation error
         // rebuilds structure of the form when it gets updated on submit
         $method      = $request->getMethod();
-        $monitoring  = $request->request->get('monitoring') ?? [];
+        $monitoring  = $request->request->all()['monitoring'] ?? [];
         $networkType = 'POST' === $method ? ($monitoring['networkType'] ?? '') : $entity->getNetworkType();
 
         // build the form
@@ -635,13 +637,13 @@ class MonitoringController extends FormController
     /**
      * @param int $page
      *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return JsonResponse|RedirectResponse|Response
      */
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
-        $page = 1
+        $page = 1,
     ) {
         return $this->generateContactsGrid(
             $request,

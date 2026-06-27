@@ -14,23 +14,14 @@ class Client
     public function __construct(
         private CoreParametersHelper $coreParametersHelper,
         private GuzzleClient $httpClient,
-        private PrivateAddressChecker $privateAddressChecker
+        private PrivateAddressChecker $privateAddressChecker,
     ) {
     }
 
     /**
-     * @param string $url
-     *
-     * @return ResponseInterface
-     */
-
-    /**
-     * @return mixed|ResponseInterface
-     *
      * @throws \Http\Client\Exception
-     * @throws PrivateAddressException
      */
-    public function post($url, array $payload, string $secret = null)
+    public function post($url, array $payload, ?string $secret = null): ResponseInterface
     {
         $jsonPayload = json_encode($payload);
         $signature   = null === $secret ? null : base64_encode(hash_hmac('sha256', $jsonPayload, $secret, true));
@@ -38,6 +29,7 @@ class Client
             'Content-Type'      => 'application/json',
             'X-Origin-Base-URL' => $this->coreParametersHelper->get('site_url'),
             'Webhook-Signature' => $signature,
+            'User-Agent'        => 'Webhook',
         ];
 
         $allowedPrivateAddresses = $this->coreParametersHelper->get('webhook_allowed_private_addresses');

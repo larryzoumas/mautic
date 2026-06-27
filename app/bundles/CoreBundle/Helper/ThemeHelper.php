@@ -71,18 +71,25 @@ class ThemeHelper implements ThemeHelperInterface
         'attract',
         'aurora',
         'blank',
+        'blend',
         'brienz',
+        'capture',
         'cards',
+        'chord',
         'confirmme',
         'creative',
+        'eclipse',
+        'formscape',
         'fresh-center',
         'fresh-fixed',
         'fresh-left',
         'fresh-wide',
         'goldstar',
+        'mono',
         'neopolitan',
         'oxygen',
         'paprika',
+        'reachout',
         'skyline',
         'sparse',
         'sunday',
@@ -146,7 +153,7 @@ class ThemeHelper implements ThemeHelperInterface
         return InputHelper::filename(str_replace(' ', '-', $newName));
     }
 
-    public function exists($theme)
+    public function exists($theme): bool
     {
         $root    = $this->pathsHelper->getSystemPath('themes', true).'/';
         $dirName = $this->getDirectoryName($theme);

@@ -30,7 +30,7 @@ class SegmentContactsLineChartQuery extends ChartQuery
         \DateTime $dateFrom,
         \DateTime $dateTo,
         private array $filters = [],
-        $unit = null
+        $unit = null,
     ) {
         $this->connection = $connection;
         $this->dateFrom   = $dateFrom;
@@ -62,9 +62,9 @@ class SegmentContactsLineChartQuery extends ChartQuery
             $totalSum += $sum;
             if ($total > -1) {
                 return $total;
-            } else {
-                return 0;
             }
+
+            return 0;
         }, $sums);
 
         return array_reverse($totals);

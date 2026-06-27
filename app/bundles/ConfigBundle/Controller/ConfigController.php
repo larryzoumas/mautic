@@ -128,7 +128,7 @@ class ConfigController extends FormController
 
                             $cacheHelper->refreshConfig();
 
-                            if ($isValid && !empty($formData['coreconfig']['last_shown_tab'])) {
+                            if (!empty($formData['coreconfig']['last_shown_tab'])) {
                                 $openTab = $formData['coreconfig']['last_shown_tab'];
                             }
                         } catch (\RuntimeException $exception) {
@@ -155,9 +155,9 @@ class ConfigController extends FormController
                     }
 
                     return $this->delegateRedirect($this->generateUrl('mautic_config_action', $redirectParameters));
-                } else {
-                    return $this->delegateRedirect($this->generateUrl('mautic_dashboard_index'));
                 }
+
+                return $this->delegateRedirect($this->generateUrl('mautic_dashboard_index'));
             }
         }
 
@@ -275,7 +275,7 @@ class ConfigController extends FormController
             foreach ($form['parameters'] as $key => $value) {
                 if (in_array($key, $doNotChange)) {
                     unset($form['parameters'][$key]);
-                } elseif (array_key_exists($key, $localParams)) {
+                } elseif (array_key_exists($key, $localParams)) {// @phpstan-ignore function.impossibleType (Not sure what this is about)
                     $paramValue               = $localParams[$key];
                     $form['parameters'][$key] = $paramValue;
                 }

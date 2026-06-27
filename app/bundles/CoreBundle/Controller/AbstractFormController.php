@@ -4,7 +4,6 @@ namespace Mautic\CoreBundle\Controller;
 
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Form;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -68,7 +67,7 @@ abstract class AbstractFormController extends CommonController
     {
         $date                   = $entity->getCheckedOut();
         $postActionVars         = $this->refererPostActionVars($postActionVars);
-        $returnUrl              = $postActionVars['returnUrl'];
+        $returnUrl              = $postActionVars['returnUrl'] ?? null;
         $override               = '';
 
         $modelClass             = $this->getModel($model);
@@ -141,7 +140,7 @@ abstract class AbstractFormController extends CommonController
             throw new \RuntimeException('Request is required.');
         }
 
-        $formData = $request->request->get($form->getName());
+        $formData = $request->request->all()[$form->getName()] ?? [];
 
         return is_array($formData) && array_key_exists('buttons', $formData) && array_key_exists('cancel', $formData['buttons']);
     }
@@ -156,7 +155,7 @@ abstract class AbstractFormController extends CommonController
             throw new \RuntimeException('Request is required.');
         }
 
-        $formData = $request->request->get($form->getName());
+        $formData = $request->request->all()[$form->getName()] ?? [];
 
         return array_key_exists('buttons', $formData) && array_key_exists('apply', $formData['buttons']);
     }
@@ -212,7 +211,6 @@ abstract class AbstractFormController extends CommonController
 
     protected function copyErrorsRecursively(FormInterface $copyFrom, FormInterface $copyTo)
     {
-        /** @var FormError $error */
         foreach ($copyFrom->getErrors() as $error) {
             $copyTo->addError($error);
         }
@@ -245,7 +243,7 @@ abstract class AbstractFormController extends CommonController
         $vars['returnUrl'] = $returnUrl;
 
         $urlMatcher  = explode('/s/', $returnUrl);
-        $actionRoute = $this->get('router')->match('/s/'.$urlMatcher[1]);
+        $actionRoute = $this->container->get('router')->match('/s/'.$urlMatcher[1]);
         $objAction   = $actionRoute['objectAction'] ?? 'index';
         $routeCtrlr  = explode('\\', $actionRoute['_controller']);
 
@@ -270,5 +268,24 @@ abstract class AbstractFormController extends CommonController
         \assert($form instanceof ClickableInterface);
 
         return $form;
+    }
+
+    protected function isButtonClicked(FormInterface $form, string $name): bool
+    {
+        return $form->get('buttons')->has($name) && $this->getFormButton($form, ['buttons', $name])->isClicked();
+    }
+
+    /**
+     * @param string[] $names
+     */
+    protected function isAnyOfButtonsClicked(FormInterface $form, array $names): bool
+    {
+        foreach ($names as $name) {
+            if ($this->isButtonClicked($form, $name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

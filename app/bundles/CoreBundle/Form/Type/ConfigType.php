@@ -71,6 +71,7 @@ class ConfigType extends AbstractType
             [
                 'label'      => 'mautic.core.config.form.webroot',
                 'label_attr' => ['class' => 'control-label'],
+                'help'       => 'mautic.core.config.form.webroot.help',
                 'attr'       => [
                     'class'            => 'form-control',
                     'tooltip'          => 'mautic.core.config.form.webroot.tooltip',
@@ -88,6 +89,7 @@ class ConfigType extends AbstractType
             [
                 'label'         => 'mautic.core.config.form.404_page',
                 'label_attr'    => ['class' => 'control-label'],
+                'help'          => 'mautic.core.config.form.404_page.help',
                 'attr'          => [
                     'class'            => 'form-control',
                     'tooltip'          => 'mautic.core.config.form.404_page.tooltip',
@@ -183,6 +185,7 @@ class ConfigType extends AbstractType
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.config.form.locale.tooltip',
                 ],
+                'help'              => 'mautic.core.config.form.locale.help',
                 'placeholder'       => false,
             ]
         );
@@ -199,7 +202,54 @@ class ConfigType extends AbstractType
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.core.config.form.trusted.hosts.tooltip',
                     ],
-                    'required' => false,
+                    'help'        => 'mautic.core.config.form.trusted_hosts.help',
+                    'required'    => false,
+                    'constraints' => [
+                        new Callback(static function (?array $values, ExecutionContextInterface $context): void {
+                            if (null === $values) {
+                                return;
+                            }
+
+                            if ([] === $values) {
+                                return;
+                            }
+
+                            foreach ($values as $value) {
+                                // Valid domain name. @see https://stackoverflow.com/questions/10306690/what-is-a-regular-expression-which-will-match-a-valid-domain-name-without-a-subd
+                                if (0 !== preg_match('/^(((?!-))(xn--|_)?[a-z0-9-]{0,61}[a-z0-9]{1,1}\.)*(xn--)?([a-z0-9][a-z0-9\-]{0,60}|[a-z0-9-]{1,30}\.[a-z]{2,})$/', $value)) {
+                                    continue;
+                                }
+
+                                // Allowed characters are a-z, 0-9 and "-".
+                                if (0 === preg_match('/^[a-z0-9\-.]+$/i', $value)) {
+                                    // Regexp given
+
+                                    // In environments, which set the `error_reporting` to ALL the code need to be executed without warnings.
+                                    $regexpError = false;
+                                    set_error_handler(static function (int $errorNo, string $errorString) use (&$regexpError): bool {
+                                        $regexpError = str_contains($errorString, 'preg_match');
+
+                                        return true;
+                                    });
+
+                                    // There is no way Mautic can validate rexep better than PCRE library.
+                                    $pregMatchResult = @preg_match('/'.$value.'/', '');
+
+                                    restore_error_handler();
+
+                                    if (false === $pregMatchResult || $regexpError) {
+                                        $context->buildViolation('mautic.core.config.form.trusted_hosts.invalid.regexp')->atPath('trusted_hosts')->addViolation();
+
+                                        break;
+                                    }
+                                } else {
+                                    $context->buildViolation('mautic.core.config.form.trusted_hosts.invalid.domain')->atPath('trusted_hosts')->addViolation();
+
+                                    break;
+                                }
+                            }
+                        }),
+                    ],
                 ]
             )->addViewTransformer($arrayStringTransformer)
         );
@@ -439,6 +489,7 @@ class ConfigType extends AbstractType
                 'label_attr'        => [
                     'class' => 'control-label',
                 ],
+                'help'              => 'mautic.core.config.form.ip.lookup.service.help',
                 'required'          => false,
                 'attr'              => [
                     'class'    => 'form-control',
@@ -579,6 +630,7 @@ class ConfigType extends AbstractType
             [
                 'label'      => 'mautic.core.config.form.link.max_entity_lock_time',
                 'label_attr' => ['class' => 'control-label'],
+                'help'       => 'mautic.core.config.form.link.max_entity_lock_time.help',
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.config.form.link.max_entity_lock_time.tooltip',
@@ -601,23 +653,11 @@ class ConfigType extends AbstractType
         );
 
         $builder->add(
-            'load_froala_assets',
-            YesNoButtonGroupType::class,
-            [
-                'label' => 'mautic.core.config.load.froala.assets',
-                'data'  => (array_key_exists('load_froala_assets', $options['data']) && !empty($options['data']['load_froala_assets'])),
-                'attr'  => [
-                    'class'   => 'form-control',
-                    'tooltip' => 'mautic.core.config.load.froala.assets.tooltip',
-                ],
-            ]
-        );
-
-        $builder->add(
             'cors_restrict_domains',
             YesNoButtonGroupType::class,
             [
                 'label' => 'mautic.core.config.cors.restrict.domains',
+                'help'  => 'mautic.core.config.cors.restrict.domains.help',
                 'data'  => (array_key_exists('cors_restrict_domains', $options['data']) && !empty($options['data']['cors_restrict_domains'])),
                 'attr'  => [
                     'class'   => 'form-control',
@@ -639,9 +679,29 @@ class ConfigType extends AbstractType
                         'tooltip'      => 'mautic.core.config.cors.valid.domains.tooltip',
                         'data-show-on' => '{"config_coreconfig_cors_restrict_domains_1":"checked"}',
                     ],
+                    'help'       => 'mautic.core.config.form.cors_valid_domains.help',
                 ]
             )->addViewTransformer($arrayLinebreakTransformer)
         );
+
+        if ($this->coreParametersHelper->get('validate_remote_domains')) {
+            $builder->add(
+                $builder->create(
+                    'allowed_remote_domains',
+                    TextareaType::class,
+                    [
+                        'label'      => 'mautic.core.config.allowed.remote.domains',
+                        'label_attr' => ['class' => 'control-label'],
+                        'attr'       => [
+                            'class'   => 'form-control',
+                            'tooltip' => 'mautic.core.config.allowed.remote.domains.tooltip',
+                            'rows'    => 8,
+                        ],
+                        'required'   => false,
+                    ]
+                )->addViewTransformer($arrayLinebreakTransformer)
+            );
+        }
 
         $builder->add(
             'headers_sts',
@@ -663,9 +723,9 @@ class ConfigType extends AbstractType
                 'label' => 'mautic.core.config.response.headers.sts.expire_time',
                 'data'  => $options['data']['headers_sts_expire_time'] ?? 60,
                 'attr'  => [
-                    'class'        => 'form-control',
-                    'data-show-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
-                    'min'          => 60,
+                    'class'          => 'form-control',
+                    'data-enable-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
+                    'min'            => 60,
                 ],
             ]
         );
@@ -677,9 +737,9 @@ class ConfigType extends AbstractType
                 'label' => 'mautic.core.config.response.headers.sts.subdomains',
                 'data'  => (array_key_exists('headers_sts_subdomains', $options['data']) && !empty($options['data']['headers_sts_subdomains'])),
                 'attr'  => [
-                    'class'        => 'form-control',
-                    'tooltip'      => 'mautic.core.config.response.headers.sts.subdomains.tooltip',
-                    'data-show-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
+                    'class'          => 'form-control',
+                    'tooltip'        => 'mautic.core.config.response.headers.sts.subdomains.tooltip',
+                    'data-enable-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
                 ],
             ]
         );
@@ -691,9 +751,9 @@ class ConfigType extends AbstractType
                 'label' => 'mautic.core.config.response.headers.sts.preload',
                 'data'  => (array_key_exists('headers_sts_preload', $options['data']) && !empty($options['data']['headers_sts_preload'])),
                 'attr'  => [
-                    'class'        => 'form-control',
-                    'tooltip'      => 'mautic.core.config.response.headers.sts.preload.tooltip',
-                    'data-show-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
+                    'class'          => 'form-control',
+                    'tooltip'        => 'mautic.core.config.response.headers.sts.preload.tooltip',
+                    'data-enable-on' => '{"config_coreconfig_headers_sts_1":"checked"}',
                 ],
             ]
         );
@@ -735,7 +795,7 @@ class ConfigType extends AbstractType
         $view->vars['ipLookupAttribution'] = (null !== $this->ipLookup) ? $this->ipLookup->getAttribution() : '';
     }
 
-    public function getBlockPrefix()
+    public function getBlockPrefix(): string
     {
         return 'coreconfig';
     }

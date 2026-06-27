@@ -28,7 +28,7 @@ final class ThemeHelper
      */
     public function __construct(
         PathsHelper $pathsHelper,
-        private $theme
+        private $theme,
     ) {
         $this->themeDir  = $pathsHelper->getSystemPath('themes').'/'.$this->theme;
         $this->themePath = $pathsHelper->getSystemPath('themes_root').'/'.$this->themeDir;
@@ -81,18 +81,6 @@ final class ThemeHelper
     }
 
     /**
-     * Get the theme's slots.
-     *
-     * @param string $type
-     *
-     * @return array<string, mixed>
-     */
-    public function getSlots($type)
-    {
-        return $this->config['slots'][$type] ?? [];
-    }
-
-    /**
      * Returns path to this theme.
      *
      * @param bool $relative
@@ -114,8 +102,8 @@ final class ThemeHelper
         $errorPage = $this->getThemePath()."/error_{$code}.html.twig";
         if (file_exists($errorPage)) {
             return "@themes/{$this->theme}/error_{$code}.html.twig";
-        } else {
-            return false;
         }
+
+        return false;
     }
 }

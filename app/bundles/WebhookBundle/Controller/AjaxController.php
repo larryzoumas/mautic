@@ -4,6 +4,7 @@ namespace Mautic\WebhookBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\WebhookBundle\Exception\PrivateAddressException;
 use Mautic\WebhookBundle\Http\Client;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -12,14 +13,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AjaxController extends CommonAjaxController
 {
-    public function sendHookTestAction(Request $request, Client $client): JsonResponse
+    public function sendHookTestAction(Request $request, Client $client, PathsHelper $pathsHelper): JsonResponse
     {
         try {
-            return $this->processWebhookTest($request, $client);
+            return $this->processWebhookTest($request, $client, $pathsHelper);
         } catch (PrivateAddressException) {
             return $this->createErrorResponse(
                 'mautic.webhook.error.private_address'
             );
+        } catch (\InvalidArgumentException $e) {
+            return $this->createErrorResponse($e->getMessage());
         } catch (\Exception) {
             return $this->createErrorResponse(
                 'mautic.webhook.label.warning'
@@ -27,20 +30,24 @@ class AjaxController extends CommonAjaxController
         }
     }
 
-    private function processWebhookTest(Request $request, Client $client): JsonResponse
+    private function processWebhookTest(Request $request, Client $client, PathsHelper $pathsHelper): JsonResponse
     {
         $url = $this->validateUrl($request);
+
         if (!$url) {
-            return $this->createErrorResponse('mautic.webhook.label.no.url');
+            throw new \InvalidArgumentException('mautic.webhook.label.no.url');
         }
 
-        $selectedTypes        = InputHelper::cleanArray($request->request->get('types'));
-        $payloadPaths         = $this->getPayloadPaths($selectedTypes);
-        $payload              = $this->loadPayloads($payloadPaths);
-        $payload['timestamp'] = (new \DateTimeImmutable())->format('c');
-        $secret               = InputHelper::string($request->request->get('secret'));
+        $selectedTypes = InputHelper::cleanArray($request->request->all()['types'] ?? []);
 
-        $response = $client->post($url, $payload, $secret);
+        if (!$selectedTypes) {
+            throw new \InvalidArgumentException('mautic.webhook.label.no.events');
+        }
+
+        $payloadPaths = $this->getPayloadPaths($selectedTypes, $pathsHelper);
+        $payload      = $this->loadPayloads($payloadPaths);
+        $secret       = InputHelper::string($request->request->get('secret'));
+        $response     = $client->post($url, $payload, $secret);
 
         return $this->createResponseFromStatusCode($response->getStatusCode());
     }
@@ -72,7 +79,7 @@ class AjaxController extends CommonAjaxController
     private function createJsonResponse(
         string $message,
         string $cssClass,
-        int $status = Response::HTTP_OK
+        int $status = Response::HTTP_OK,
     ): JsonResponse {
         $html = sprintf(
             '<div class="%s"><span class="help-block">%s</span></div>',
@@ -95,7 +102,7 @@ class AjaxController extends CommonAjaxController
     /**
      * @return non-falsy-string[]
      */
-    public function getPayloadPaths($types): array
+    public function getPayloadPaths($types, PathsHelper $pathsHelper): array
     {
         $payloadPaths = [];
 
@@ -114,12 +121,12 @@ class AjaxController extends CommonAjaxController
             $eventName = implode('_', $typePath);
 
             // default the path to core
-            $payloadPath = $this->factory->getSystemPath('bundles', true);
+            $payloadPath = $pathsHelper->getSystemPath('bundles', true);
 
             // if plugin is in first part of the string this is an addon
             // input is plugin.bundlename or mautic.bundlename
             if (strpos('plugin.', $prefix)) {
-                $payloadPath = $this->factory->getSystemPath('plugins', true);
+                $payloadPath = $pathsHelper->getSystemPath('plugins', true);
             }
 
             $prefixParts = explode('.', $prefix);
